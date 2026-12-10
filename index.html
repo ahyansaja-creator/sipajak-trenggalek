@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIPAJAK-ASN | Rekap Gaji, TPP & Estimasi PPh 21 Pemkab Trenggalek</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .tab-active { background-color: #1e40af; color: #ffffff; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+<!-- ==================== KONFIGURASI API ==================== -->
+<script>
+  const API_URL = "https://script.google.com/macros/s/AKfycbwa9rltlXTgrGoQyU7TgmOuMaCFwZydFCxfnYJd5ZnexRUZiz5JeMXarm5VoClooyqG/exec";
+</script>
+
+<!-- ==================== HALAMAN LOGIN ==================== -->
+<div id="loginScreen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900">
+  <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8">
+    <div class="text-center mb-6">
+      <div class="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-blue-700 text-white font-bold text-xl mb-3 shadow">
+        BPKPD
+      </div>
+      <h1 class="text-2xl font-bold text-slate-900">SIPAJAK & REKAP ASN</h1>
+      <p class="text-sm text-slate-500 mt-1">Pemerintah Kabupaten Trenggalek (42 OPD + Admin)</p>
+    </div>
+
+    <form id="loginForm" class="space-y-4">
+      <div>
+        <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Username OPD / Admin</label>
+        <input type="text" id="loginUser" required placeholder="Contoh: 04_bpkpd atau admin_bpkpd"
+          class="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Password</label>
+        <input type="password" id="loginPass" required placeholder="••••••••"
+          class="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none text-sm" />
+      </div>
+      <div id="loginError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg p-3"></div>
+      <button type="submit" id="btnLogin"
+        class="w-full bg-blue-700 hover:bg-blue-800 text-white font-semibold py-2.5 rounded-lg transition shadow">
+        Masuk ke Aplikasi
+      </button>
+    </form>
+    <p class="text-[11px] text-slate-400 text-center mt-6">
+      Koneksi Terenkripsi HTTPS • Data Terintegrasi BPKPD Kab. Trenggalek
+    </p>
+  </div>
+</div>
+
+<!-- ==================== APLIKASI UTAMA ==================== -->
+<div id="appScreen" class="hidden min-h-screen flex flex-col">
+  <!-- TOPBAR -->
+  <header class="bg-slate-900 text-white px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shadow">
+    <div class="flex items-center gap-3">
+      <span class="bg-blue-600 text-xs font-bold px-2.5 py-1 rounded">PEMKAB TRENGGALEK</span>
+      <div>
+        <h2 class="font-bold text-base leading-tight">Monitoring Gaji, TPP & Estimasi PPh Pasal 21</h2>
+        <p id="headerUserInfo" class="text-xs text-slate-300"></p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <label class="text-xs text-slate-300">Tahun Anggaran:</label>
+      <select id="selectTahun" onchange="loadDashboardData()"
+        class="bg-slate-800 border border-slate-700 text-white text-sm rounded-lg px-3 py-1.5">
+        <option value="2026" selected>2026</option>
+        <option value="2027">2027</option>
+      </select>
+      <button onclick="loadDashboardData()" class="bg-slate-800 hover:bg-slate-700 text-xs px-3 py-2 rounded-lg border border-slate-700">
+        Refresh Data
+      </button>
+      <button onclick="logout()" class="bg-red-600 hover:bg-red-700 text-xs font-semibold px-3.5 py-2 rounded-lg">
+        Keluar
+      </button>
+    </div>
+  </header>
+
+  <!-- NAVIGASI MENU -->
+  <nav class="bg-white border-b border-slate-200 px-6 py-2 flex flex-wrap gap-2 shadow-sm">
+    <button onclick="switchTab('tabEstimasi')" id="btn-tabEstimasi" class="nav-btn tab-active px-4 py-2 rounded-lg text-sm font-semibold">
+      1. Estimasi Pajak Tahunan (×14 & Rampung)
+    </button>
+    <button onclick="switchTab('tabUploadGaji')" id="btn-tabUploadGaji" class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">
+      2. Upload Gaji (Induk / Susulan / Kekurangan / Terusan)
+    </button>
+    <button onclick="switchTab('tabUploadTpp')" id="btn-tabUploadTpp" class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">
+      3. Upload TPP (Bulanan / Susulan / Kekurangan)
+    </button>
+    <button onclick="switchTab('tabRekapOpd')" id="btn-tabRekapOpd" class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">
+      4. Monitoring Kelengkapan & Backup Excel
+    </button>
+    <button onclick="switchTab('tabDprd')" id="btn-tabDprd" class="nav-btn hidden px-4 py-2 rounded-lg text-sm font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200">
+      5. Monitoring Khusus DPRD
+    </button>
+    <button onclick="switchTab('tabAkun')" id="btn-tabAkun" class="nav-btn hidden px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">
+      6. Manajemen 43 Akun
+    </button>
+  </nav>
+
+  <!-- LOADING BAR -->
+  <div id="loadingBanner" class="hidden bg-blue-600 text-white text-xs font-semibold text-center py-1.5">
+    Memuat & menyinkronkan data dengan server BPKPD...
+  </div>
+
+  <!-- KONTEN UTAMA -->
+  <main class="flex-1 p-6 max-w-7xl w-full mx-auto space-y-6">
+
+    <!-- ==================== TAB 1: ESTIMASI PAJAK TAHUNAN ==================== -->
+    <section id="tabEstimasi" class="tab-section space-y-5">
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Estimasi Pajak Tahunan (PMK 168/2023 & PMK 81/2024)</h3>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Baseline Gaji Induk & TPP Bulanan pertama dikali <b>14</b> (12 bln + THR + Gaji 13), ditambah realisasi Susulan/Kekurangan (1×), lalu dibandingkan antara potongan TER bulanan vs PPh Pasal 17 Rampung Desember.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="filterOpdEstimasi" onchange="renderEstimasiTable()" class="hidden border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+            <option value="ALL">-- Semua 42 OPD --</option>
+          </select>
+          <input type="text" id="searchPegawai" onkeyup="renderEstimasiTable()" placeholder="Cari NIP / Nama Pegawai..."
+            class="border border-slate-300 rounded-lg px-3 py-2 text-sm w-56" />
+          <button onclick="exportEstimasiExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2.5 rounded-lg shadow">
+            Export Hasil Estimasi (.xlsx)
+          </button>
+        </div>
+      </div>
+
+      <!-- KARTU RINGKASAN -->
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <p class="text-xs text-slate-500 font-semibold">Total Pegawai Terdata</p>
+          <p id="statJmlPegawai" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <p class="text-xs text-slate-500 font-semibold">Proyeksi Bruto Setahun (×14 + Rapel)</p>
+          <p id="statTotalBruto" class="text-xl font-bold text-blue-700 mt-1">Rp 0</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <p class="text-xs text-slate-500 font-semibold">Est. Total PPh 21 Setahun (Psl 17)</p>
+          <p id="statTotalPphSetahun" class="text-xl font-bold text-slate-900 mt-1">Rp 0</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <p class="text-xs text-slate-500 font-semibold">Est. Selisih Rampung Desember</p>
+          <p id="statSelisihDes" class="text-xl font-bold text-amber-600 mt-1">Rp 0</p>
+        </div>
+      </div>
+
+      <!-- TABEL ESTIMASI -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-800 text-white uppercase">
+              <tr>
+                <th class="px-3 py-3">OPD</th>
+                <th class="px-3 py-3">NIP / Nama Pegawai</th>
+                <th class="px-3 py-3">PTKP / TER</th>
+                <th class="px-3 py-3 text-right">Gaji Dasar (×14)</th>
+                <th class="px-3 py-3 text-right">TPP Dasar (×14)</th>
+                <th class="px-3 py-3 text-right">Susulan/Kurang</th>
+                <th class="px-3 py-3 text-right">Bruto Setahun</th>
+                <th class="px-3 py-3 text-right">Est. TER/Bln</th>
+                <th class="px-3 py-3 text-right">PPh 21 Setahun</th>
+                <th class="px-3 py-3 text-right">Est. Desember</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyEstimasi" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: UPLOAD GAJI ==================== -->
+    <section id="tabUploadGaji" class="tab-section hidden space-y-5">
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
+        <h3 class="text-lg font-bold text-slate-900">Upload Data Gaji (Format SimGaji Taspen 45 Kolom)</h3>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">OPD</label>
+            <select id="gajiOpdSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Bulan</label>
+            <select id="gajiBulan" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Jenis Pembayaran Gaji</label>
+            <select id="gajiJenis" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold text-blue-800">
+              <option value="Gaji Induk">Gaji Induk (Proyeksi ×14)</option>
+              <option value="Gaji Susulan">Gaji Susulan (Realisasi 1×)</option>
+              <option value="Gaji Kekurangan">Gaji Kekurangan (Realisasi 1×)</option>
+              <option value="Gaji Terusan">Gaji Terusan (Maks 4 Bulan)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Pilih File Excel (.xlsx)</label>
+            <input type="file" id="fileGajiInput" accept=".xlsx,.xls" onchange="previewExcelGaji(event)"
+              class="w-full text-xs border border-slate-300 rounded-lg p-1.5 bg-slate-50" />
+          </div>
+        </div>
+
+        <!-- HASIL VALIDASI GAJI -->
+        <div id="gajiValidationBox" class="hidden rounded-xl p-4 border"></div>
+
+        <!-- PREVIEW & TOMBOL SIMPAN -->
+        <div id="gajiPreviewContainer" class="hidden space-y-3">
+          <div class="flex items-center justify-between">
+            <p id="gajiPreviewSummary" class="text-sm font-semibold text-slate-700"></p>
+            <button id="btnSubmitGaji" onclick="submitGajiToServer()"
+              class="bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold px-5 py-2.5 rounded-lg shadow">
+              Simpan Data Gaji ke Database
+            </button>
+          </div>
+          <div class="overflow-x-auto max-h-80 border border-slate-200 rounded-lg">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-100 text-slate-700 sticky top-0">
+                <tr>
+                  <th class="px-3 py-2">Baris</th>
+                  <th class="px-3 py-2">NIP</th>
+                  <th class="px-3 py-2">Nama Pegawai</th>
+                  <th class="px-3 py-2">PTKP / TER</th>
+                  <th class="px-3 py-2">Status Terusan</th>
+                  <th class="px-3 py-2 text-right">Bruto PPh21</th>
+                  <th class="px-3 py-2 text-right">Pot. PPh21</th>
+                  <th class="px-3 py-2 text-right">Ditransfer</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyPreviewGaji" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: UPLOAD TPP ==================== -->
+    <section id="tabUploadTpp" class="tab-section hidden space-y-5">
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
+        <h3 class="text-lg font-bold text-slate-900">Upload Data TPP (Format Daftar Perhitungan TPP Sheet DAFTAR)</h3>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">OPD</label>
+            <select id="tppOpdSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Bulan</label>
+            <select id="tppBulan" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Jenis Pembayaran TPP</label>
+            <select id="tppJenis" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold text-blue-800">
+              <option value="TPP Bulanan">TPP Bulanan (Proyeksi ×14)</option>
+              <option value="TPP Susulan">TPP Susulan (Realisasi 1×)</option>
+              <option value="TPP Kekurangan">TPP Kekurangan (Realisasi 1×)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Pilih File Excel (.xlsx)</label>
+            <input type="file" id="fileTppInput" accept=".xlsx,.xls" onchange="previewExcelTpp(event)"
+              class="w-full text-xs border border-slate-300 rounded-lg p-1.5 bg-slate-50" />
+          </div>
+        </div>
+
+        <div id="tppValidationBox" class="hidden rounded-xl p-4 border"></div>
+
+        <div id="tppPreviewContainer" class="hidden space-y-3">
+          <div class="flex items-center justify-between">
+            <p id="tppPreviewSummary" class="text-sm font-semibold text-slate-700"></p>
+            <button id="btnSubmitTpp" onclick="submitTppToServer()"
+              class="bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold px-5 py-2.5 rounded-lg shadow">
+              Simpan Data TPP ke Database
+            </button>
+          </div>
+          <div class="overflow-x-auto max-h-80 border border-slate-200 rounded-lg">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-100 text-slate-700 sticky top-0">
+                <tr>
+                  <th class="px-3 py-2">Baris</th>
+                  <th class="px-3 py-2">NIP</th>
+                  <th class="px-3 py-2">Nama Pegawai</th>
+                  <th class="px-3 py-2 text-right">TPP 100%</th>
+                  <th class="px-3 py-2 text-right">TPP Kotor</th>
+                  <th class="px-3 py-2 text-right">BPJS 4%</th>
+                  <th class="px-3 py-2 text-right">Pot. PPh 21</th>
+                  <th class="px-3 py-2 text-right">TPP Diterimakan</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyPreviewTpp" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: MONITORING & BACKUP EXCEL ==================== -->
+    <section id="tabRekapOpd" class="tab-section hidden space-y-5">
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900">Backup & Tarik Data Excel (.xlsx)</h3>
+            <p class="text-xs text-slate-500">Unduh salinan data mentah maupun rekapitulasi tahunan langsung ke format Microsoft Excel.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="downloadBackupExcel('GAJI')" class="bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg">
+              Download Backup Gaji Saja (.xlsx)
+            </button>
+            <button onclick="downloadBackupExcel('TPP')" class="bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg">
+              Download Backup TPP Saja (.xlsx)
+            </button>
+            <button onclick="downloadBackupExcel('ALL')" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg">
+              Download Backup Lengkap (Gaji + TPP + Pajak)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MATRIKS STATUS UPLOAD 42 OPD -->
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-3">
+        <h3 class="text-base font-bold text-slate-900">Matriks Kelengkapan Upload Bulanan (Gaji Induk & TPP)</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-[11px] text-left border-collapse">
+            <thead class="bg-slate-800 text-white">
+              <tr>
+                <th class="px-2.5 py-2">Kode</th>
+                <th class="px-2.5 py-2">Nama OPD</th>
+                <th class="px-2 py-2 text-center">Jan</th>
+                <th class="px-2 py-2 text-center">Feb</th>
+                <th class="px-2 py-2 text-center">Mar</th>
+                <th class="px-2 py-2 text-center">Apr</th>
+                <th class="px-2 py-2 text-center">Mei</th>
+                <th class="px-2 py-2 text-center">Jun</th>
+                <th class="px-2 py-2 text-center">Jul</th>
+                <th class="px-2 py-2 text-center">Agu</th>
+                <th class="px-2 py-2 text-center">Sep</th>
+                <th class="px-2 py-2 text-center">Okt</th>
+                <th class="px-2 py-2 text-center">Nov</th>
+                <th class="px-2 py-2 text-center">Des</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyMatriksOpd" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+        <p class="text-[11px] text-slate-500">Keterangan: <b>G</b> = Gaji Induk terupload, <b>T</b> = TPP Bulanan terupload.</p>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: MONITORING KHUSUS DPRD ==================== -->
+    <section id="tabDprd" class="tab-section hidden space-y-5">
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900">Menu Monitoring Khusus Pimpinan & Anggota DPRD</h3>
+            <p class="text-xs text-slate-500">Terpisah dari perhitungan PPh ASN. Mendukung Gaji DPRD (blok 4 baris/5 halaman), TT, TKI, dan Tunjangan Perumahan.</p>
+          </div>
+          <button onclick="downloadBackupDprd()" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-4 py-2.5 rounded-lg">
+            Export Rekap DPRD (.xlsx)
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Bulan</label>
+            <select id="dprdBulan" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Jenis Daftar DPRD</label>
+            <select id="dprdJenis" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold">
+              <option value="GAJI_DPRD">Gaji DPRD (gaji dprd.xlsx)</option>
+              <option value="TT_DPRD">Tunjangan Transportasi (TT DPRD.xlsx)</option>
+              <option value="TKI_DPRD">Tunjangan Komunikasi Intensif (TKI DPRD.xlsx)</option>
+              <option value="TP_DPRD">Tunjangan Perumahan (tj perumahan.xlsx)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Upload File Excel DPRD (.xlsx)</label>
+            <input type="file" id="fileDprdInput" accept=".xlsx,.xls" onchange="handleExcelDprd(event)"
+              class="w-full text-xs border border-slate-300 rounded-lg p-1.5 bg-slate-50" />
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-800 text-white">
+              <tr>
+                <th class="px-3 py-2.5">Nama Pimpinan / Anggota</th>
+                <th class="px-3 py-2.5">Jabatan</th>
+                <th class="px-3 py-2.5 text-right">Akumulasi Gaji</th>
+                <th class="px-3 py-2.5 text-right">Akumulasi TT</th>
+                <th class="px-3 py-2.5 text-right">Akumulasi TKI</th>
+                <th class="px-3 py-2.5 text-right">Akumulasi Perumahan</th>
+                <th class="px-3 py-2.5 text-right">Total Kotor</th>
+                <th class="px-3 py-2.5 text-right">Total PPh 21</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyDprd" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 6: MANAJEMEN 43 AKUN (ADMIN ONLY) ==================== -->
+    <section id="tabAkun" class="tab-section hidden space-y-5">
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
+        <h3 class="text-lg font-bold text-slate-900">Manajemen 43 Akun (1 Admin BPKPD + 42 OPD)</h3>
+        <div class="overflow-x-auto max-h-[500px]">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-800 text-white sticky top-0">
+              <tr>
+                <th class="px-3 py-2">Kode</th>
+                <th class="px-3 py-2">Nama Instansi / OPD</th>
+                <th class="px-3 py-2">Username</th>
+                <th class="px-3 py-2">Role</th>
+                <th class="px-3 py-2">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyUsers" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ==================== LOGIKA JAVASCRIPT ==================== -->
+<script>
+const BULAN_NAMES = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+let currentUser = null;
+let appData = { gaji: [], tpp: [], dprd: [], logs: [], terusanHistory: {}, masterOpd: [] };
+let usersListCache = [];
+let pendingGajiRows = [];
+let pendingTppRows = [];
+let computedEstimasiList = [];
+
+// Init dropdown bulan
+window.addEventListener("DOMContentLoaded", () => {
+  ["gajiBulan", "tppBulan", "dprdBulan"].forEach(id => {
+    const sel = document.getElementById(id);
+    for (let m = 1; m <= 12; m++) {
+      const opt = document.createElement("option");
+      opt.value = m;
+      opt.textContent = BULAN_NAMES[m];
+      sel.appendChild(opt);
+    }
+  });
+});
+
+// ==================== API HELPER ====================
+async function callApi(payload) {
+  if (API_URL.includes("PASTE_WEB_APP_URL")) {
+    alert("Harap isi variabel API_URL di dalam kode index.html dengan URL Web App Google Apps Script Anda terlebih dahulu.");
+    throw new Error("API_URL belum diisi");
+  }
+  const res = await fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload)
+  });
+  return await res.json();
+}
+
+// ==================== AUTH & NAVIGASI ====================
+document.getElementById("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("btnLogin");
+  const errBox = document.getElementById("loginError");
+  errBox.classList.add("hidden");
+  btn.disabled = true;
+  btn.textContent = "Memverifikasi...";
+
+  try {
+    const resp = await callApi({
+      action: "login",
+      username: document.getElementById("loginUser").value,
+      password: document.getElementById("loginPass").value
+    });
+
+    if (resp.status !== "ok") {
+      errBox.textContent = resp.message;
+      errBox.classList.remove("hidden");
+    } else {
+      currentUser = resp.user;
+      usersListCache = resp.usersList || [];
+      setupAfterLogin();
+    }
+  } catch (err) {
+    errBox.textContent = "Gagal terhubung ke server: " + err.message;
+    errBox.classList.remove("hidden");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Masuk ke Aplikasi";
+  }
+});
+
+function setupAfterLogin() {
+  document.getElementById("loginScreen").classList.add("hidden");
+  document.getElementById("appScreen").classList.remove("hidden");
+  document.getElementById("headerUserInfo").textContent = `${currentUser.nama} (${currentUser.username}) • Role: ${currentUser.role}`;
+
+  if (currentUser.role === "ADMIN") {
+    document.getElementById("btn-tabDprd").classList.remove("hidden");
+    document.getElementById("btn-tabAkun").classList.remove("hidden");
+    document.getElementById("filterOpdEstimasi").classList.remove("hidden");
+    renderUsersTable();
+  }
+  loadDashboardData();
+}
+
+function logout() {
+  currentUser = null;
+  document.getElementById("appScreen").classList.add("hidden");
+  document.getElementById("loginScreen").classList.remove("hidden");
+}
+
+function switchTab(tabId) {
+  document.querySelectorAll(".tab-section").forEach(el => el.classList.add("hidden"));
+  document.getElementById(tabId).classList.remove("hidden");
+  document.querySelectorAll(".nav-btn").forEach(btn => {
+    btn.classList.remove("tab-active");
+    btn.classList.add("text-slate-600");
+  });
+  const activeBtn = document.getElementById("btn-" + tabId);
+  activeBtn.classList.add("tab-active");
+  activeBtn.classList.remove("text-slate-600");
+}
+
+async function loadDashboardData() {
+  document.getElementById("loadingBanner").classList.remove("hidden");
+  try {
+    const resp = await callApi({
+      action: "getDashboard",
+      tahun: document.getElementById("selectTahun").value,
+      kodeOpd: currentUser.kode,
+      role: currentUser.role
+    });
+    if (resp.status === "ok") {
+      appData = resp;
+      populateOpdDropdowns();
+      calculateAndRenderEstimasi();
+      renderMatriksOpd();
+      if (currentUser.role === "ADMIN") renderDprdTable();
+    }
+  } finally {
+    document.getElementById("loadingBanner").classList.add("hidden");
+  }
+}
+
+function populateOpdDropdowns() {
+  const list = currentUser.role === "ADMIN"
+    ? appData.masterOpd
+    : appData.masterOpd.filter(o => o.kode === currentUser.kode);
+
+  ["gajiOpdSelect", "tppOpdSelect"].forEach(id => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = "";
+    list.forEach(o => {
+      const opt = document.createElement("option");
+      opt.value = o.kode;
+      opt.textContent = `${o.kode} - ${o.nama}`;
+      sel.appendChild(opt);
+    });
+  });
+
+  if (currentUser.role === "ADMIN") {
+    const fSel = document.getElementById("filterOpdEstimasi");
+    fSel.innerHTML = `<option value="ALL">-- Semua 42 OPD --</option>`;
+    appData.masterOpd.forEach(o => {
+      const opt = document.createElement("option");
+      opt.value = o.kode;
+      opt.textContent = `${o.kode} - ${o.nama}`;
+      fSel.appendChild(opt);
+    });
+  }
+}
+
+// ==================== ENGINE PTKP & TARIF TER (PMK 168/2023) ====================
+function getPtkpAndTer(statusKawin, jmlAnak, pasanganPns) {
+  const kawin = String(statusKawin).trim() === "1";
+  const pnsPasangan = String(pasanganPns || "").trim().toUpperCase() === "YA";
+  let anak = Math.min(3, Math.max(0, parseInt(jmlAnak) || 0));
+
+  let status = "TK/0";
+  let ptkp = 54000000;
+
+  if (kawin && !pnsPasangan) {
+    status = `K/${anak}`;
+    ptkp = 54000000 + 4500000 + (anak * 4500000);
+  } else {
+    status = `TK/${anak}`;
+    ptkp = 54000000 + (anak * 4500000);
+  }
+
+  let kategori = "A";
+  if (["TK/2", "TK/3", "K/1", "K/2"].includes(status)) kategori = "B";
+  if (status === "K/3") kategori = "C";
+
+  return { status, ptkp, kategori };
+}
+
+function getTarifTer(kategori, brutoBulan) {
+  if (brutoBulan <= 0) return 0;
+  // Tabel Lapisan TER PP 58/2023 & PMK 168/2023
+  const TABEL_A = [
+    [5400000, 0], [5650000, 0.0025], [5950000, 0.005], [6300000, 0.0075], [6750000, 0.01],
+    [7500000, 0.0125], [8550000, 0.015], [9650000, 0.0175], [10050000, 0.02], [10350000, 0.0225],
+    [10700000, 0.025], [11050000, 0.03], [11600000, 0.035], [12500000, 0.04], [13750000, 0.05],
+    [15100000, 0.06], [16950000, 0.07], [19750000, 0.08], [24150000, 0.09], [26450000, 0.10],
+    [28000000, 0.11], [30050000, 0.12], [32400000, 0.13], [35400000, 0.14], [39100000, 0.15],
+    [43850000, 0.16], [47800000, 0.17], [51400000, 0.18], [56300000, 0.19], [62200000, 0.20],
+    [68600000, 0.21], [77500000, 0.22], [89000000, 0.23], [103000000, 0.24], [125000000, 0.25],
+    [157000000, 0.26], [206000000, 0.27], [337000000, 0.28], [454000000, 0.29], [550000000, 0.30],
+    [695000000, 0.31], [910000000, 0.32], [1400000000, 0.33], [Infinity, 0.34]
+  ];
+  const TABEL_B = [
+    [6200000, 0], [6500000, 0.0025], [6850000, 0.005], [7300000, 0.0075], [9200000, 0.01],
+    [10750000, 0.015], [11250000, 0.02], [11600000, 0.025], [12600000, 0.03], [13600000, 0.04],
+    [14950000, 0.05], [16400000, 0.06], [18450000, 0.07], [21850000, 0.08], [26000000, 0.09],
+    [27700000, 0.10], [29350000, 0.11], [31450000, 0.12], [33950000, 0.13], [37100000, 0.14],
+    [41100000, 0.15], [45800000, 0.16], [49500000, 0.17], [53800000, 0.18], [58500000, 0.19],
+    [64000000, 0.20], [71000000, 0.21], [80000000, 0.22], [93000000, 0.23], [109000000, 0.24],
+    [129000000, 0.25], [163000000, 0.26], [211000000, 0.27], [374000000, 0.28], [459000000, 0.29],
+    [555000000, 0.30], [704000000, 0.31], [957000000, 0.32], [1405000000, 0.33], [Infinity, 0.34]
+  ];
+  const TABEL_C = [
+    [6600000, 0], [6950000, 0.0025], [7350000, 0.005], [7800000, 0.0075], [8850000, 0.01],
+    [9800000, 0.0125], [10950000, 0.015], [11200000, 0.0175], [12050000, 0.02], [12950000, 0.03],
+    [14150000, 0.04], [15550000, 0.05], [17050000, 0.06], [19500000, 0.07], [22700000, 0.08],
+    [26600000, 0.09], [28100000, 0.10], [30100000, 0.11], [32600000, 0.12], [35400000, 0.13],
+    [38900000, 0.14], [43000000, 0.15], [47400000, 0.16], [51200000, 0.17], [55800000, 0.18],
+    [60400000, 0.19], [66700000, 0.20], [74500000, 0.21], [83200000, 0.22], [95600000, 0.23],
+    [110000000, 0.24], [134000000, 0.25], [169000000, 0.26], [221000000, 0.27], [390000000, 0.28],
+    [463000000, 0.29], [561000000, 0.30], [709000000, 0.31], [965000000, 0.32], [1419000000, 0.33], [Infinity, 0.34]
+  ];
+
+  const tabel = kategori === "A" ? TABEL_A : (kategori === "B" ? TABEL_B : TABEL_C);
+  for (let i = 0; i < tabel.length; i++) {
+    if (brutoBulan <= tabel[i][0]) return tabel[i][1];
+  }
+  return 0.34;
+}
+
+function hitungPphPasal17(pkp) {
+  if (pkp <= 0) return 0;
+  // Pembulatan ke bawah ribuan penuh sesuai UU PPh
+  const pkpBulat = Math.floor(pkp / 1000) * 1000;
+  let pajak = 0;
+  let sisa = pkpBulat;
+
+  const layers = [
+    [60000000, 0.05],
+    [190000000, 0.15],
+    [250000000, 0.25],
+    [4500000000, 0.30],
+    [Infinity, 0.35]
+  ];
+  for (let [batas, tarif] of layers) {
+    if (sisa <= 0) break;
+    const kena = Math.min(sisa, batas);
+    pajak += kena * tarif;
+    sisa -= kena;
+  }
+  return Math.round(pajak);
+}
+
+// ==================== VALIDATOR & PARSER GAJI (45 KOLOM SIMGAJI) ====================
+function previewExcelGaji(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const wb = XLSX.read(e.target.result, { type: "array" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+
+    const requiredHeaders = [
+      "NIP Pegawai", "Nama Pegawai", "NIK Pegawai", "NPWP Pegawai", "golongan",
+      "Nama Jabatan", "Status Pernikahan", "Jumlah Anak", "Pasangan PNS",
+      "Gaji Pokok", "Iuran Jaminan Kecelakaan Kerja", "Iuran Jaminan Kematian",
+      "Potongan IWP", "Potongan PPh 21", "Jumlah Gaji dan Tunjangan", "Jumlah Potongan", "Jumlah Ditransfer"
+    ];
+
+    const headerRow = (raw[0] || []).map(h => String(h).trim());
+    const errors = [];
+    const colIdx = {};
+
+    requiredHeaders.forEach(reqCol => {
+      const idx = headerRow.findIndex(h => h.toLowerCase() === reqCol.toLowerCase());
+      if (idx === -1) {
+        errors.push(`Header Kolom wajib <b>"${reqCol}"</b> tidak ditemukan pada Baris 1.`);
+      } else {
+        colIdx[reqCol] = idx;
+      }
+    });
+
+    const jenisGaji = document.getElementById("gajiJenis").value;
+    const validRows = [];
+
+    if (errors.length === 0) {
+      for (let r = 1; r < raw.length; r++) {
+        const row = raw[r];
+        if (!row || row.every(cell => String(cell).trim() === "")) continue;
+
+        const excelRowNum = r + 1;
+        const nip = String(row[colIdx["NIP Pegawai"]] || "").replace(/\D/g, "");
+        const nama = String(row[colIdx["Nama Pegawai"]] || "").trim();
+        const nik = String(row[colIdx["NIK Pegawai"]] || "").replace(/\D/g, "");
+        const brutoGajiDasar = parseNum(row[colIdx["Jumlah Gaji dan Tunjangan"]]);
+        const jkk = parseNum(row[colIdx["Iuran Jaminan Kecelakaan Kerja"]]);
+        const jkm = parseNum(row[colIdx["Iuran Jaminan Kematian"]]);
+
+        if (nip.length !== 18) {
+          errors.push(`Baris <b>${excelRowNum}</b> (Kolom NIP Pegawai): NIP "${row[colIdx["NIP Pegawai"]]}" harus 18 digit.`);
+        }
+        if (!nama) {
+          errors.push(`Baris <b>${excelRowNum}</b> (Kolom Nama Pegawai): Nama tidak boleh kosong.`);
+        }
+        if (isNaN(brutoGajiDasar)) {
+          errors.push(`Baris <b>${excelRowNum}</b> (Kolom Jumlah Gaji dan Tunjangan): Format angka tidak valid.`);
+        }
+
+        // Cek kuota Gaji Terusan jika jenisGaji === 'Gaji Terusan'
+        let statusTerusanText = "-";
+        if (jenisGaji === "Gaji Terusan" && nip.length === 18) {
+          const hist = (appData.terusanHistory[nip] || []).length;
+          if (hist >= 4) {
+            errors.push(`Baris <b>${excelRowNum}</b> (${nama} - ${nip}): Sudah mencapai batas maksimal <b>4x Gaji Terusan</b>!`);
+            statusTerusanText = "MELEBIHI KUOTA (4/4)";
+          } else {
+            statusTerusanText = `Terusan Ke-${hist + 1} dari 4`;
+          }
+        }
+
+        const ptkpInfo = getPtkpAndTer(
+          row[colIdx["Status Pernikahan"]],
+          row[colIdx["Jumlah Anak"]],
+          row[colIdx["Pasangan PNS"]]
+        );
+
+        // Bruto PPh 21 = Jumlah Gaji dan Tunjangan + JKK + JKM
+        const brutoPph21 = (brutoGajiDasar || 0) + (jkk || 0) + (jkm || 0);
+
+        validRows.push({
+          excelRowNum,
+          nip, nama, nik,
+          npwp: String(row[colIdx["NPWP Pegawai"]] || "").trim(),
+          golongan: String(row[colIdx["golongan"]] || "").trim(),
+          jabatan: String(row[colIdx["Nama Jabatan"]] || "").trim(),
+          statusKawin: String(row[colIdx["Status Pernikahan"]] || "").trim(),
+          jmlAnak: Number(row[colIdx["Jumlah Anak"]] || 0),
+          pasanganPns: String(row[colIdx["Pasangan PNS"]] || "").trim(),
+          statusPtkp: ptkpInfo.status,
+          kategoriTer: ptkpInfo.kategori,
+          statusTerusanText,
+          gajiPokok: parseNum(row[colIdx["Gaji Pokok"]]) || 0,
+          tjKeluarga: 0, tjJabatan: 0, tjFungsional: 0, tjUmum: 0, tjBeras: 0, tjPph: 0, pembulatan: 0,
+          iuranJkk: jkk || 0,
+          iuranJkm: jkm || 0,
+          tjJht: 0,
+          potIwp: parseNum(row[colIdx["Potongan IWP"]]) || 0,
+          potPph21: parseNum(row[colIdx["Potongan PPh 21"]]) || 0,
+          brutoGaji: brutoPph21,
+          jmlPotongan: parseNum(row[colIdx["Jumlah Potongan"]]) || 0,
+          jmlTransfer: parseNum(row[colIdx["Jumlah Ditransfer"]]) || 0
+        });
+      }
+    }
+
+    const vBox = document.getElementById("gajiValidationBox");
+    const pCont = document.getElementById("gajiPreviewContainer");
+    vBox.classList.remove("hidden");
+
+    if (errors.length > 0) {
+      vBox.className = "rounded-xl p-4 border bg-red-50 border-red-300 text-red-800 text-xs space-y-1";
+      vBox.innerHTML = `<p class="font-bold text-sm">❌ Ditemukan ${errors.length} Kesalahan Format Excel (Perbaiki sebelum simpan):</p>
+        <ul class="list-disc pl-5 space-y-1 max-h-48 overflow-y-auto">${errors.map(er => `<li>${er}</li>`).join("")}</ul>`;
+      pCont.classList.add("hidden");
+      pendingGajiRows = [];
+    } else {
+      vBox.className = "rounded-xl p-4 border bg-emerald-50 border-emerald-300 text-emerald-800 text-xs";
+      vBox.innerHTML = `✅ Validasi Format Berhasil! Ditemukan <b>${validRows.length} pegawai</b> valid siap disimpan.`;
+      pendingGajiRows = validRows;
+      document.getElementById("gajiPreviewSummary").textContent = `Preview ${validRows.length} Data (${jenisGaji})`;
+      document.getElementById("tbodyPreviewGaji").innerHTML = validRows.slice(0, 100).map(r => `
+        <tr>
+          <td class="px-3 py-1.5">${r.excelRowNum}</td>
+          <td class="px-3 py-1.5 font-mono">${r.nip}</td>
+          <td class="px-3 py-1.5">${r.nama}</td>
+          <td class="px-3 py-1.5">${r.statusPtkp} (TER ${r.kategoriTer})</td>
+          <td class="px-3 py-1.5 font-semibold text-blue-700">${r.statusTerusanText}</td>
+          <td class="px-3 py-1.5 text-right">${fmtRp(r.brutoGaji)}</td>
+          <td class="px-3 py-1.5 text-right">${fmtRp(r.potPph21)}</td>
+          <td class="px-3 py-1.5 text-right">${fmtRp(r.jmlTransfer)}</td>
+        </tr>`).join("");
+      pCont.classList.remove("hidden");
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+async function submitGajiToServer() {
+  if (pendingGajiRows.length === 0) return;
+  const btn = document.getElementById("btnSubmitGaji");
+  btn.disabled = true;
+  btn.textContent = "Menyimpan ke Google Sheets...";
+
+  const opdSel = document.getElementById("gajiOpdSelect");
+  const kodeOpd = opdSel.value;
+  const namaOpd = opdSel.options[opdSel.selectedIndex].text.split(" - ")[1];
+
+  try {
+    const resp = await callApi({
+      action: "uploadGaji",
+      tahun: document.getElementById("selectTahun").value,
+      bulan: document.getElementById("gajiBulan").value,
+      kodeOpd, namaOpd,
+      jenisGaji: document.getElementById("gajiJenis").value,
+      rows: pendingGajiRows
+    });
+    alert(resp.message);
+    if (resp.status === "ok") {
+      document.getElementById("gajiPreviewContainer").classList.add("hidden");
+      document.getElementById("fileGajiInput").value = "";
+      loadDashboardData();
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Simpan Data Gaji ke Database";
+  }
+}
+
+// ==================== VALIDATOR & PARSER TPP (SHEET DAFTAR) ====================
+function previewExcelTpp(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const wb = XLSX.read(e.target.result, { type: "array" });
+    const sheetName = wb.SheetNames.includes("DAFTAR") ? "DAFTAR" : wb.SheetNames[0];
+    const ws = wb.Sheets[sheetName];
+    const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+
+    const errors = [];
+    const validRows = [];
+
+    // Validasi header baris 7 (index 6)
+    const row7 = (raw[6] || []).map(v => String(v).toUpperCase());
+    if (!row7.some(v => v.includes("NAMA") || v.includes("NIP"))) {
+      errors.push(`Header tabel TPP tidak sesuai template acuan pada Baris 7 (Kolom B harus "NAMA / NIP").`);
+    }
+
+    if (errors.length === 0) {
+      // Data mulai baris 10 (index 9) sampai sebelum baris JUMLAH
+      for (let r = 9; r < raw.length; r++) {
+        const row = raw[r];
+        if (!row) continue;
+        const colA = String(row[0] || "").trim().toUpperCase();
+        if (colA === "JUMLAH" || colA.startsWith("TOTAL")) break;
+
+        const namaNipRaw = String(row[1] || "").trim();
+        const tpp100 = parseNum(row[10]); // Kolom K (index 10) = JUMLAH TPP 100%
+        if (!namaNipRaw && (!tpp100 || tpp100 === 0)) continue;
+
+        const excelRowNum = r + 1;
+        // Cek error formula Excel (#DIV/0!, #REF!, #VALUE!)
+        const hasFormulaErr = row.slice(0, 23).some(cell => String(cell).startsWith("#"));
+        if (hasFormulaErr) {
+          errors.push(`Baris <b>${excelRowNum}</b> (${namaNipRaw || "Tanpa Nama"}): Mengandung error rumus Excel (#DIV/0! / #VALUE!).`);
+          continue;
+        }
+
+        const nipMatch = namaNipRaw.match(/\d{18}/);
+        if (!nipMatch) {
+          errors.push(`Baris <b>${excelRowNum}</b> (Kolom B - NAMA / NIP): Tidak ditemukan 18 digit NIP pada teks "${namaNipRaw}".`);
+          continue;
+        }
+
+        const nip = nipMatch[0];
+        const nama = namaNipRaw.replace(nip, "").replace(/[\n\r\/\-]+/g, " ").trim() || "Pegawai";
+        const tppKotor = parseNum(row[16]) || 0; // Kolom Q
+        const bpjs4 = parseNum(row[17]) || 0;    // Kolom R
+        const brutoPlusBpjs = parseNum(row[18]) || (tppKotor + bpjs4); // Kolom S
+        const potPph21 = parseNum(row[19]) || 0; // Kolom T
+        const potIwp1 = parseNum(row[21]) || 0;  // Kolom V
+        const diterima = parseNum(row[22]) || 0; // Kolom W
+
+        validRows.push({
+          excelRowNum, nip, nama,
+          golongan: String(row[2] || "").trim(),
+          jabatan: String(row[5] || "").trim(),
+          kelasJabatan: String(row[6] || "").trim(),
+          tpp100: tpp100 || 0,
+          tppBeban: parseNum(row[14]) || 0,
+          tppKondisi: parseNum(row[15]) || 0,
+          tppKotor, bpjs4,
+          brutoTppPlusBpjs: brutoPlusBpjs,
+          potPph21, potIwp1,
+          tppDiterimakan: diterima
+        });
+      }
+    }
+
+    const vBox = document.getElementById("tppValidationBox");
+    const pCont = document.getElementById("tppPreviewContainer");
+    vBox.classList.remove("hidden");
+
+    if (errors.length > 0) {
+      vBox.className = "rounded-xl p-4 border bg-red-50 border-red-300 text-red-800 text-xs space-y-1";
+      vBox.innerHTML = `<p class="font-bold text-sm">❌ Ditemukan ${errors.length} Kesalahan Format TPP:</p>
+        <ul class="list-disc pl-5 space-y-1 max-h-48 overflow-y-auto">${errors.map(er => `<li>${er}</li>`).join("")}</ul>`;
+      pCont.classList.add("hidden");
+      pendingTppRows = [];
+    } else {
+      vBox.className = "rounded-xl p-4 border bg-emerald-50 border-emerald-300 text-emerald-800 text-xs";
+      vBox.innerHTML = `✅ Validasi TPP Berhasil! Ditemukan <b>${validRows.length} pegawai</b> valid.`;
+      pendingTppRows = validRows;
+      document.getElementById("tppPreviewSummary").textContent = `Preview ${validRows.length} Data TPP`;
+      document.getElementById("tbodyPreviewTpp").innerHTML = validRows.slice(0, 100).map(r => `
+        <tr>
+          <td class="px-3 py-1.5">${r.excelRowNum}</td>
+          <td class="px-3 py-1.5 font-mono">${r.nip}</td>
+          <td class="px-3 py-1.5">${r.nama}</td>
+          <td class="px-3 py-1.5 text-right">${fmtRp(r.tpp100)}</td>
+          <td class="px-3 py-1.5 text-right">${fmtRp(r.tppKotor)}</td>
+          <td class="px-3 py-1.5 text-right">${fmtRp(r.bpjs4)}</td>
+          <td class="px-3 py-1.5 text-right">${fmtRp(r.potPph21)}</td>
+          <td class="px-3 py-1.5 text-right">${fmtRp(r.tppDiterimakan)}</td>
+        </tr>`).join("");
+      pCont.classList.remove("hidden");
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+async function submitTppToServer() {
+  if (pendingTppRows.length === 0) return;
+  const btn = document.getElementById("btnSubmitTpp");
+  btn.disabled = true;
+  btn.textContent = "Menyimpan TPP...";
+
+  const opdSel = document.getElementById("tppOpdSelect");
+  const kodeOpd = opdSel.value;
+  const namaOpd = opdSel.options[opdSel.selectedIndex].text.split(" - ")[1];
+
+  try {
+    const resp = await callApi({
+      action: "uploadTpp",
+      tahun: document.getElementById("selectTahun").value,
+      bulan: document.getElementById("tppBulan").value,
+      kodeOpd, namaOpd,
+      jenisTpp: document.getElementById("tppJenis").value,
+      rows: pendingTppRows
+    });
+    alert(resp.message);
+    if (resp.status === "ok") {
+      document.getElementById("tppPreviewContainer").classList.add("hidden");
+      document.getElementById("fileTppInput").value = "";
+      loadDashboardData();
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Simpan Data TPP ke Database";
+  }
+}
+
+// ==================== KALKULATOR ESTIMASI PAJAK TAHUNAN (x14 + RAMPUNG) ====================
+function calculateAndRenderEstimasi() {
+  const mapPegawai = {};
+
+  // 1. Kumpulkan seluruh Gaji per NIP
+  appData.gaji.forEach(g => {
+    const nip = String(g.NIP).trim();
+    if (!mapPegawai[nip]) {
+      mapPegawai[nip] = {
+        nip,
+        nama: g.Nama,
+        kodeOpd: String(g.Kode_OPD).padStart(2, "0"),
+        namaOpd: g.Nama_OPD,
+        statusPtkp: g.Status_PTKP || "TK/0",
+        kategoriTer: g.Kategori_TER || "A",
+        gajiIndukBulan: {},
+        gajiRapel: 0,
+        gajiTerusanTotal: 0,
+        isTerusan: false,
+        iwpGajiBulan: {},
+        pphGajiTerpotong: 0,
+        tppRutinBulan: {},
+        tppRapel: 0,
+        iwpTppBulan: {},
+        pphTppTerpotong: 0
+      };
+    }
+    const p = mapPegawai[nip];
+    const bln = Number(g.Bulan);
+    const bruto = Number(g.Bruto_Gaji || 0);
+    const iwp = Number(g.Pot_IWP || 0);
+    const pph = Number(g.Pot_PPh21 || 0);
+
+    if (g.Jenis_Gaji === "Gaji Induk") {
+      p.gajiIndukBulan[bln] = (p.gajiIndukBulan[bln] || 0) + bruto;
+      p.iwpGajiBulan[bln] = (p.iwpGajiBulan[bln] || 0) + iwp;
+    } else if (g.Jenis_Gaji === "Gaji Terusan") {
+      p.isTerusan = true;
+      p.gajiTerusanTotal += bruto;
+    } else {
+      // Gaji Susulan / Gaji Kekurangan -> 1x realisasi
+      p.gajiRapel += bruto;
+    }
+    p.pphGajiTerpotong += pph;
+  });
+
+  // 2. Gabungkan data TPP berdasarkan NIP
+  appData.tpp.forEach(t => {
+    const nip = String(t.NIP).trim();
+    if (!mapPegawai[nip]) {
+      mapPegawai[nip] = {
+        nip, nama: t.Nama, kodeOpd: String(t.Kode_OPD).padStart(2, "0"), namaOpd: t.Nama_OPD,
+        statusPtkp: "TK/0", kategoriTer: "A",
+        gajiIndukBulan: {}, gajiRapel: 0, gajiTerusanTotal: 0, isTerusan: false,
+        iwpGajiBulan: {}, pphGajiTerpotong: 0,
+        tppRutinBulan: {}, tppRapel: 0, iwpTppBulan: {}, pphTppTerpotong: 0
+      };
+    }
+    const p = mapPegawai[nip];
+    const bln = Number(t.Bulan);
+    const bruto = Number(t.Bruto_TPP_Plus_BPJS || 0);
+    if (t.Jenis_TPP === "TPP Bulanan") {
+      p.tppRutinBulan[bln] = (p.tppRutinBulan[bln] || 0) + bruto;
+      p.iwpTppBulan[bln] = (p.iwpTppBulan[bln] || 0) + Number(t.Pot_IWP_1_Persen || 0);
+    } else {
+      p.tppRapel += bruto;
+    }
+    p.pphTppTerpotong += Number(t.Pot_PPh21_TPP || 0);
+  });
+
+  // 3. Hitung Proyeksi x14 & PPh Rampung Desember per Pegawai
+  const ptkpLookup = {
+    "TK/0": 54000000, "TK/1": 58500000, "TK/2": 63000000, "TK/3": 67500000,
+    "K/0": 58500000, "K/1": 63000000, "K/2": 67500000, "K/3": 72000000
+  };
+
+  computedEstimasiList = Object.values(mapPegawai).map(p => {
+    const gajiMonths = Object.keys(p.gajiIndukBulan).map(Number).sort((a, b) => a - b);
+    const tppMonths = Object.keys(p.tppRutinBulan).map(Number).sort((a, b) => a - b);
+
+    const firstGaji = gajiMonths.length > 0 ? p.gajiIndukBulan[gajiMonths[0]] : 0;
+    const firstTpp  = tppMonths.length > 0 ? p.tppRutinBulan[tppMonths[0]] : 0;
+
+    // Proyeksi Gaji x14 (jika masih aktif) atau realisasi jika Gaji Terusan
+    let proyeksiGaji14 = 0;
+    let proyeksiIwpGaji = 0;
+    if (p.isTerusan) {
+      const realGaji = Object.values(p.gajiIndukBulan).reduce((a, b) => a + b, 0);
+      proyeksiGaji14 = realGaji + p.gajiTerusanTotal;
+      proyeksiIwpGaji = Object.values(p.iwpGajiBulan).reduce((a, b) => a + b, 0);
+    } else if (gajiMonths.length > 0) {
+      const realGaji = Object.values(p.gajiIndukBulan).reduce((a, b) => a + b, 0);
+      const lastGaji = p.gajiIndukBulan[gajiMonths[gajiMonths.length - 1]];
+      const sisaFaktorGaji = Math.max(0, 14 - gajiMonths.length);
+      proyeksiGaji14 = realGaji + (lastGaji * sisaFaktorGaji);
+
+      const realIwp = Object.values(p.iwpGajiBulan).reduce((a, b) => a + b, 0);
+      const lastIwp = p.iwpGajiBulan[gajiMonths[gajiMonths.length - 1]];
+      proyeksiIwpGaji = realIwp + (lastIwp * Math.max(0, 12 - gajiMonths.length));
+    }
+
+    // Proyeksi TPP x14
+    let proyeksiTpp14 = 0;
+    let proyeksiIwpTpp = 0;
+    if (!p.isTerusan && tppMonths.length > 0) {
+      const realTpp = Object.values(p.tppRutinBulan).reduce((a, b) => a + b, 0);
+      const lastTpp = p.tppRutinBulan[tppMonths[tppMonths.length - 1]];
+      const sisaFaktorTpp = Math.max(0, 14 - tppMonths.length);
+      proyeksiTpp14 = realTpp + (lastTpp * sisaFaktorTpp);
+
+      const realIwpTpp = Object.values(p.iwpTppBulan).reduce((a, b) => a + b, 0);
+      const lastIwpTpp = p.iwpTppBulan[tppMonths[tppMonths.length - 1]];
+      proyeksiIwpTpp = realIwpTpp + (lastIwpTpp * Math.max(0, 12 - tppMonths.length));
+    }
+
+    const totalRapel = p.gajiRapel + p.tppRapel;
+    const brutoSetahun = proyeksiGaji14 + proyeksiTpp14 + totalRapel;
+
+    // Pengurang Neto: Biaya Jabatan (5% max 6jt) + IWP Pensiun
+    const biayaJabatan = Math.min(6000000, Math.round(brutoSetahun * 0.05));
+    const totalPengurang = biayaJabatan + proyeksiIwpGaji + proyeksiIwpTpp;
+    const netoSetahun = Math.max(0, brutoSetahun - totalPengurang);
+
+    const ptkp = ptkpLookup[p.statusPtkp] || 54000000;
+    const pkp = Math.max(0, netoSetahun - ptkp);
+    const pphSetahunPsl17 = hitungPphPasal17(pkp);
+
+    // Estimasi TER bulanan (berdasarkan Gaji Dasar + TPP Dasar bulan pertama)
+    const brutoBulanDasar = firstGaji + firstTpp;
+    const tarifTer = getTarifTer(p.kategoriTer, brutoBulanDasar);
+    const estTerPerBulan = Math.round(brutoBulanDasar * tarifTer);
+
+    // Proyeksi total TER yang dipotong Jan-Nov (11 bulan + 2x THR/Gaji 13 = 13x lapisan TER)
+    const estTerJanNov = estTerPerBulan * 13;
+    const selisihDesember = pphSetahunPsl17 - estTerJanNov;
+
+    return {
+      ...p,
+      firstGaji, firstTpp, proyeksiGaji14, proyeksiTpp14, totalRapel,
+      brutoSetahun, estTerPerBulan, pphSetahunPsl17, selisihDesember
+    };
+  });
+
+  renderEstimasiTable();
+}
+
+function renderEstimasiTable() {
+  const filterOpd = document.getElementById("filterOpdEstimasi").value;
+  const kw = document.getElementById("searchPegawai").value.toLowerCase();
+
+  const filtered = computedEstimasiList.filter(p => {
+    const matchOpd = (filterOpd === "ALL" || !filterOpd) ? true : p.kodeOpd === filterOpd;
+    const matchKw = !kw || p.nip.includes(kw) || p.nama.toLowerCase().includes(kw);
+    return matchOpd && matchKw;
+  });
+
+  let sumBruto = 0, sumPph = 0, sumDes = 0;
+  filtered.forEach(p => {
+    sumBruto += p.brutoSetahun;
+    sumPph += p.pphSetahunPsl17;
+    sumDes += p.selisihDesember;
+  });
+
+  document.getElementById("statJmlPegawai").textContent = filtered.length.toLocaleString("id-ID");
+  document.getElementById("statTotalBruto").textContent = fmtRp(sumBruto);
+  document.getElementById("statTotalPphSetahun").textContent = fmtRp(sumPph);
+  document.getElementById("statSelisihDes").textContent = fmtRp(sumDes);
+
+  const tbody = document.getElementById("tbodyEstimasi");
+  tbody.innerHTML = filtered.slice(0, 250).map(p => `
+    <tr class="hover:bg-slate-50">
+      <td class="px-3 py-2 font-semibold text-slate-600">${p.namaOpd}</td>
+      <td class="px-3 py-2">
+        <div class="font-semibold text-slate-900">${p.nama}</div>
+        <div class="text-[11px] font-mono text-slate-500">${p.nip} ${p.isTerusan ? '<span class="bg-amber-100 text-amber-800 px-1.5 rounded">TERUSAN</span>' : ''}</div>
+      </td>
+      <td class="px-3 py-2">${p.statusPtkp} <span class="text-[10px] bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded">TER ${p.kategoriTer}</span></td>
+      <td class="px-3 py-2 text-right">${fmtRp(p.proyeksiGaji14)}</td>
+      <td class="px-3 py-2 text-right">${fmtRp(p.proyeksiTpp14)}</td>
+      <td class="px-3 py-2 text-right">${fmtRp(p.totalRapel)}</td>
+      <td class="px-3 py-2 text-right font-semibold text-blue-800">${fmtRp(p.brutoSetahun)}</td>
+      <td class="px-3 py-2 text-right">${fmtRp(p.estTerPerBulan)}</td>
+      <td class="px-3 py-2 text-right font-semibold">${fmtRp(p.pphSetahunPsl17)}</td>
+      <td class="px-3 py-2 text-right font-bold ${p.selisihDesember >= 0 ? 'text-red-600' : 'text-emerald-600'}">
+        ${fmtRp(p.selisihDesember)}
+      </td>
+    </tr>
+  `).join("");
+}
+
+// ==================== MATRIKS KELENGKAPAN & BACKUP EXCEL ====================
+function renderMatriksOpd() {
+  const list = currentUser.role === "ADMIN"
+    ? appData.masterOpd
+    : appData.masterOpd.filter(o => o.kode === currentUser.kode);
+
+  const hasGaji = new Set(appData.gaji.filter(g => g.Jenis_Gaji === "Gaji Induk").map(g => `${String(g.Kode_OPD).padStart(2, "0")}-${g.Bulan}`));
+  const hasTpp  = new Set(appData.tpp.filter(t => t.Jenis_TPP === "TPP Bulanan").map(t => `${String(t.Kode_OPD).padStart(2, "0")}-${t.Bulan}`));
+
+  document.getElementById("tbodyMatriksOpd").innerHTML = list.map(o => {
+    let cols = "";
+    for (let m = 1; m <= 12; m++) {
+      const gOk = hasGaji.has(`${o.kode}-${m}`);
+      const tOk = hasTpp.has(`${o.kode}-${m}`);
+      const badge = (gOk && tOk)
+        ? `<span class="bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">G+T</span>`
+        : (gOk ? `<span class="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded">G</span>`
+        : (tOk ? `<span class="bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded">T</span>` : `<span class="text-slate-300">-</span>`));
+      cols += `<td class="px-2 py-1.5 text-center">${badge}</td>`;
+    }
+    return `<tr><td class="px-2.5 py-1.5 font-mono">${o.kode}</td><td class="px-2.5 py-1.5 font-semibold">${o.nama}</td>${cols}</tr>`;
+  }).join("");
+}
+
+function downloadBackupExcel(mode) {
+  const wb = XLSX.utils.book_new();
+  const tahun = document.getElementById("selectTahun").value;
+
+  if (mode === "GAJI" || mode === "ALL") {
+    const wsGaji = XLSX.utils.json_to_sheet(appData.gaji);
+    XLSX.utils.book_append_sheet(wb, wsGaji, "Data_Gaji");
+  }
+  if (mode === "TPP" || mode === "ALL") {
+    const wsTpp = XLSX.utils.json_to_sheet(appData.tpp);
+    XLSX.utils.book_append_sheet(wb, wsTpp, "Data_TPP");
+  }
+  if (mode === "ALL") {
+    const rekapTax = computedEstimasiList.map(p => ({
+      Kode_OPD: p.kodeOpd, Nama_OPD: p.namaOpd, NIP: p.nip, Nama: p.nama,
+      PTKP: p.statusPtkp, Kategori_TER: p.kategoriTer,
+      Proyeksi_Gaji_x14: p.proyeksiGaji14, Proyeksi_TPP_x14: p.proyeksiTpp14,
+      Susulan_Kekurangan: p.totalRapel, Total_Bruto_Setahun: p.brutoSetahun,
+      Estimasi_TER_Bulanan: p.estTerPerBulan, Estimasi_PPh21_Setahun: p.pphSetahunPsl17,
+      Estimasi_Kurang_Lebih_Desember: p.selisihDesember
+    }));
+    const wsTax = XLSX.utils.json_to_sheet(rekapTax);
+    XLSX.utils.book_append_sheet(wb, wsTax, "Estimasi_Pajak_Tahunan");
+  }
+
+  XLSX.writeFile(wb, `Backup_${mode}_${currentUser.username}_${tahun}.xlsx`);
+}
+
+function exportEstimasiExcel() {
+  downloadBackupExcel("ALL");
+}
+
+// ==================== PARSER & MONITORING KHUSUS DPRD ====================
+function handleExcelDprd(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const jenis = document.getElementById("dprdJenis").value;
+
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    const wb = XLSX.read(e.target.result, { type: "array" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+    const parsed = [];
+
+    if (jenis === "GAJI_DPRD") {
+      // Blok 4 baris per anggota melintasi 5 halaman cetak
+      for (let r = 0; r < raw.length; r++) {
+        const row = raw[r];
+        const noVal = parseInt(String(row[0] || "").trim());
+        const nama = String(row[1] || "").trim();
+        const kotor = parseNum(row[15]); // Kolom P
+        if (!isNaN(noVal) && noVal >= 1 && noVal <= 60 && nama && kotor > 0) {
+          const npwp = String((raw[r + 1] || [])[1] || "").trim();
+          const jabatan = String((raw[r + 2] || [])[1] || "ANGGOTA DPRD").trim();
+          const pph21 = parseNum(row[16]) || 0; // Kolom Q
+          const bersih = parseNum(row[19]) || 0; // Kolom T
+          parsed.push({
+            noUrut: noVal, nama, npwp, jabatan,
+            kotor, pph21, potLain: Math.max(0, kotor - pph21 - bersih), bersih
+          });
+        }
+      }
+    } else {
+      // Format TT DPRD, TKI DPRD, tj perumahan (Mulai baris 6 / index 5 s.d. sebelum JUMLAH)
+      for (let r = 5; r < raw.length; r++) {
+        const row = raw[r];
+        const colA = String(row[0] || "").trim().toUpperCase();
+        if (colA === "JUMLAH") break;
+        const noVal = parseInt(colA);
+        const nama = String(row[1] || "").trim();
+        if (!isNaN(noVal) && nama) {
+          parsed.push({
+            noUrut: noVal,
+            nama,
+            npwp: "",
+            jabatan: String(row[2] || "").trim(),
+            kotor: parseNum(row[3]) || 0,
+            pph21: parseNum(row[4]) || 0,
+            potLain: 0,
+            bersih: parseNum(row[5]) || 0
+          });
+        }
+      }
+    }
+
+    if (parsed.length === 0) {
+      alert("Format file DPRD tidak terbaca. Pastikan file sesuai template DPRD.");
+      return;
+    }
+
+    if (confirm(`Ditemukan ${parsed.length} data pimpinan/anggota DPRD untuk ${jenis}. Simpan ke database?`)) {
+      const resp = await callApi({
+        action: "uploadDprd",
+        tahun: document.getElementById("selectTahun").value,
+        bulan: document.getElementById("dprdBulan").value,
+        jenisDprd: jenis,
+        rows: parsed
+      });
+      alert(resp.message);
+      loadDashboardData();
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function renderDprdTable() {
+  const mapAnggota = {};
+  appData.dprd.forEach(r => {
+    const key = String(r.Nama).trim().toUpperCase();
+    if (!mapAnggota[key]) {
+      mapAnggota[key] = { nama: r.Nama, jabatan: r.Jabatan, gaji: 0, tt: 0, tki: 0, tp: 0, pph: 0 };
+    }
+    const m = mapAnggota[key];
+    const kotor = Number(r.Penerimaan_Kotor || 0);
+    if (r.Jenis_DPRD === "GAJI_DPRD") { m.gaji += kotor; if (r.Jabatan) m.jabatan = r.Jabatan; }
+    if (r.Jenis_DPRD === "TT_DPRD") m.tt += kotor;
+    if (r.Jenis_DPRD === "TKI_DPRD") m.tki += kotor;
+    if (r.Jenis_DPRD === "TP_DPRD") m.tp += kotor;
+    m.pph += Number(r.Pot_PPh21 || 0);
+  });
+
+  document.getElementById("tbodyDprd").innerHTML = Object.values(mapAnggota).map(m => {
+    const tot = m.gaji + m.tt + m.tki + m.tp;
+    return `<tr>
+      <td class="px-3 py-2 font-semibold">${m.nama}</td>
+      <td class="px-3 py-2 text-slate-500">${m.jabatan}</td>
+      <td class="px-3 py-2 text-right">${fmtRp(m.gaji)}</td>
+      <td class="px-3 py-2 text-right">${fmtRp(m.tt)}</td>
+      <td class="px-3 py-2 text-right">${fmtRp(m.tki)}</td>
+      <td class="px-3 py-2 text-right">${fmtRp(m.tp)}</td>
+      <td class="px-3 py-2 text-right font-bold text-blue-800">${fmtRp(tot)}</td>
+      <td class="px-3 py-2 text-right font-semibold text-red-600">${fmtRp(m.pph)}</td>
+    </tr>`;
+  }).join("");
+}
+
+function downloadBackupDprd() {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(appData.dprd), "Monitoring_DPRD");
+  XLSX.writeFile(wb, `Rekap_DPRD_Trenggalek_${document.getElementById("selectTahun").value}.xlsx`);
+}
+
+// ==================== MANAJEMEN 43 AKUN ====================
+function renderUsersTable() {
+  document.getElementById("tbodyUsers").innerHTML = usersListCache.map(u => `
+    <tr>
+      <td class="px-3 py-2 font-mono">${u.kode}</td>
+      <td class="px-3 py-2 font-semibold">${u.nama}</td>
+      <td class="px-3 py-2 font-mono text-blue-700">${u.username}</td>
+      <td class="px-3 py-2">${u.role}</td>
+      <td class="px-3 py-2">
+        <button onclick="promptResetPass('${u.username}')" class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-2.5 py-1 rounded text-[11px] font-semibold">
+          Reset Password
+        </button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+async function promptResetPass(targetUsername) {
+  const newPassword = prompt(`Masukkan password baru untuk akun ${targetUsername}:`);
+  if (!newPassword) return;
+  const resp = await callApi({ action: "resetPassword", targetUsername, newPassword });
+  alert(resp.message);
+}
+
+// ==================== UTILITAS ====================
+function parseNum(v) {
+  if (typeof v === "number") return isNaN(v) ? NaN : v;
+  if (v === null || v === undefined) return 0;
+  const s = String(v).trim();
+  if (s === "" || s === "-") return 0;
+  const n = Number(s.replace(/[^0-9.-]/g, ""));
+  return isNaN(n) ? NaN : n;
+}
+
+function fmtRp(num) {
+  return "Rp " + Math.round(num || 0).toLocaleString("id-ID");
+}
+</script>
+</body>
+</html>
